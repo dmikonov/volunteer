@@ -38,13 +38,30 @@ def qk(f):
 
 Q = {'epic': ('אפי', CORAL, 3), 'good': ('טוב', GREEN, 2), 'fair': ('בינוני', SUN, 1), 'flat': ('פלאט', GREY, 0),
      'rough': ('סוער', GREY, 0)}
-# Health Ministry bathing ban (Dima 03.12: check it before every "sea today").
-# While a ban is in force set BATHING_WARNING to the banner text: the story
-# leads with it and drops the per-spot "best at" line (nobody goes in).
-#   The daily routine has no env, so the text also lives in bathing_warning.txt
-#   next to this script; empty the file when the ministry lifts the ban.
+# Health Ministry bathing ban (Dima 03.12: "a listener that watches the
+# pollution notices, always"). Every run asks bathing_watch.py (Google News
+# feed of the ministry's warnings and lifts). While a ban is in force the story
+# leads with a coral banner and closed spots lose the "best at" line.
+# Manual override, wins over the listener: env BATHING_WARNING or a non-empty
+# bathing_warning.txt next to this script (leave it EMPTY normally).
+# Listener down (no network): the run says so on stderr and goes on without it.
 _BW = Path(__file__).with_name('bathing_warning.txt')
 BATHING_WARNING = (os.environ.get('BATHING_WARNING') or (_BW.read_text(encoding='utf-8') if _BW.exists() else '')).strip()
+BATHING_CLOSED = None  # None = every spot when a banner is set; else set of spot names
+if not BATHING_WARNING and not os.environ.get('NO_BATHING_WATCH'):
+    sys.path.insert(0, str(Path(__file__).parent))
+    try:
+        import bathing_watch
+        _st = bathing_watch.check()
+    except Exception as _e:  # noqa: BLE001
+        _st = None
+        print(f'bathing_watch failed: {_e}', file=sys.stderr)
+    if _st is None:
+        print('WARNING: bathing ban NOT checked, verify by hand before posting', file=sys.stderr)
+    else:
+        BATHING_WARNING, BATHING_CLOSED = _st['text'], set(_st['closed'])
+        if _st['stale']:
+            print('STALE bathing ban, no lift found: ' + ', '.join(_st['stale']), file=sys.stderr)
 WIND = {'offshore': ('אופשור', 2), 'cross-shore': ('רוח צד', 1), 'onshore': ('אונשור', 0)}
 
 
@@ -244,7 +261,7 @@ def build_today(day, outdir, api_file=None):
             # 27.11 Director: a follower asked what the number next to אופשור means.
             # Every number in the row carries its unit: wind is "14 קמ״ש אופשור".
             f'{L(s["wind_kmh"])} קמ״ש {wk}</div>'
-            + ('' if BATHING_WARNING else
+            + ('' if BATHING_WARNING and (BATHING_CLOSED is None or s['name'] in BATHING_CLOSED) else
                f'<div style="font-size:27px;line-height:1.15;margin-top:1px">הכי טוב ב-{L(s["best_window"])}</div>')
             + '</div>')
     warn = (f'<div style="margin-top:16px;padding:18px 24px;border-radius:20px;background:{CORAL};color:#fff;'
