@@ -29,10 +29,19 @@ SPOT_HE = {
 }
 def qk(f):
     w = (f.get('quality_word') or f.get('quality') or '').lower()
-    return w if w in Q else ('flat' if w in ('poor',) else w)
+    # Dima 03.12: a 2 m sea was posted as "flat" because a poor score (onshore,
+    # stormy) was mapped to flat. Flat only when the sea is actually small.
+    if w in ('poor', 'flat'):
+        return 'flat' if (f.get('wave_height_m') or 0) < 0.6 else 'rough'
+    return w
 
 
-Q = {'epic': ('אפי', CORAL, 3), 'good': ('טוב', GREEN, 2), 'fair': ('בינוני', SUN, 1), 'flat': ('פלאט', GREY, 0)}
+Q = {'epic': ('אפי', CORAL, 3), 'good': ('טוב', GREEN, 2), 'fair': ('בינוני', SUN, 1), 'flat': ('פלאט', GREY, 0),
+     'rough': ('סוער', GREY, 0)}
+# Health Ministry bathing ban (Dima 03.12: check it before every "sea today").
+# While a ban is in force set BATHING_WARNING to the banner text: the story
+# leads with it and drops the per-spot "best at" line (nobody goes in).
+BATHING_WARNING = os.environ.get('BATHING_WARNING', '').strip()
 WIND = {'offshore': ('אופשור', 2), 'cross-shore': ('רוח צד', 1), 'onshore': ('אונשור', 0)}
 
 
@@ -232,8 +241,11 @@ def build_today(day, outdir, api_file=None):
             # 27.11 Director: a follower asked what the number next to אופשור means.
             # Every number in the row carries its unit: wind is "14 קמ״ש אופשור".
             f'{L(s["wind_kmh"])} קמ״ש {wk}</div>'
-            f'<div style="font-size:27px;line-height:1.15;margin-top:1px">הכי טוב ב-{L(s["best_window"])}</div>'
-            '</div>')
+            + ('' if BATHING_WARNING else
+               f'<div style="font-size:27px;line-height:1.15;margin-top:1px">הכי טוב ב-{L(s["best_window"])}</div>')
+            + '</div>')
+    warn = (f'<div style="margin-top:16px;padding:18px 24px;border-radius:20px;background:{CORAL};color:#fff;'
+            f'font-size:32px;font-weight:800;line-height:1.25">{BATHING_WARNING}</div>' if BATHING_WARNING else '')
 
     uv_max = max((s.get('uv_max') or 0) for s in spots)
     uv = (f'<div style="margin-top:10px;font-size:25px;color:{SUN}">UV {L(uv_max)}: קרם הגנה ולייקרה</div>'
@@ -242,17 +254,28 @@ def build_today(day, outdir, api_file=None):
         f'<div style="position:absolute;inset:0;background:url(data:image/jpeg;base64,{bg}) center/cover;filter:brightness(.3)"></div>'
         '<div style="position:absolute;left:80px;right:80px;top:150px;bottom:110px">'
         f'<div class=k style="font-size:27px">{label(f["date"])}</div>'
-        '<div class=h style="font-size:52px;margin-top:3px">הים היום</div>'
+        '<div class=h style="font-size:52px;margin-top:3px">הים היום</div>' + warn
         # 07.11 (Director): the subtitle was internal shop talk, not for
         # readers - dropped; also frees space toward the y<=1670 cap below.
         + ''.join(spot_row(s, i == 0) for i, s in enumerate(spots)) + uv +
         '<div style="font-size:27px;font-weight:700;margin-top:16px">תחזית לחוף שלכם ב-SurfTribe</div></div>', 0, 0, h=1920)
-    from playwright.sync_api import sync_playwright
     out = Path(outdir); out.mkdir(parents=True, exist_ok=True)
-    with sync_playwright() as p:
-        br = p.chromium.launch(); pg = br.new_page(viewport={'width': 1080, 'height': 1920})
-        pg.set_content(html); pg.wait_for_timeout(300)
-        pg.screenshot(path=str(out / 'today.jpg'), type='jpeg', quality=92); br.close()
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:  # laptop without playwright: system Chrome headless
+        import subprocess
+        (out / 'today.html').write_text(html, encoding='utf-8')
+        subprocess.run(['google-chrome', '--headless=new', '--disable-gpu', '--hide-scrollbars',
+                        '--window-size=1080,1920', f'--screenshot={out / "today.png"}',
+                        f'file://{(out / "today.html").resolve()}'], check=True, capture_output=True)
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(out / 'today.png'), '-q:v', '2',
+                        str(out / 'today.jpg')], check=True)
+        sync_playwright = None
+    if sync_playwright:
+        with sync_playwright() as p:
+            br = p.chromium.launch(); pg = br.new_page(viewport={'width': 1080, 'height': 1920})
+            pg.set_content(html); pg.wait_for_timeout(300)
+            pg.screenshot(path=str(out / 'today.jpg'), type='jpeg', quality=92); br.close()
     (out / 'today.json').write_text(json.dumps(f, ensure_ascii=False), encoding='utf-8')
 
 
