@@ -41,7 +41,10 @@ Q = {'epic': ('אפי', CORAL, 3), 'good': ('טוב', GREEN, 2), 'fair': ('בי�
 # Health Ministry bathing ban (Dima 03.12: check it before every "sea today").
 # While a ban is in force set BATHING_WARNING to the banner text: the story
 # leads with it and drops the per-spot "best at" line (nobody goes in).
-BATHING_WARNING = os.environ.get('BATHING_WARNING', '').strip()
+#   The daily routine has no env, so the text also lives in bathing_warning.txt
+#   next to this script; empty the file when the ministry lifts the ban.
+_BW = Path(__file__).with_name('bathing_warning.txt')
+BATHING_WARNING = (os.environ.get('BATHING_WARNING') or (_BW.read_text(encoding='utf-8') if _BW.exists() else '')).strip()
 WIND = {'offshore': ('אופשור', 2), 'cross-shore': ('רוח צד', 1), 'onshore': ('אונשור', 0)}
 
 
