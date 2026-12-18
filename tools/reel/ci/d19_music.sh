@@ -1,6 +1,5 @@
-# 19.12 night: music bed for storm_he_v2 (new text teaser, no new voice). Same track and start as storm_he (mixkit-83 from 22.5), T=34.04.
+# 19.12 night: fetch mixkit-83 mp3 for storm_he_v2 (runner has no ffmpeg; mixing is done outside CI).
 set -x
 mkdir -p out/ci/storm_he_v2
-S17=/tmp/s17 python3 tools/reel/music.py 34.04 mixkit-83 | tee out/ci/storm_he_v2/music.log
-cp /tmp/s17/tip1/music.wav out/ci/storm_he_v2/music.wav
+curl -sSfL -A "Mozilla/5.0" -m 120 -o out/ci/storm_he_v2/m83.mp3 https://assets.mixkit.co/music/83/83.mp3
 ls -la out/ci/storm_he_v2
